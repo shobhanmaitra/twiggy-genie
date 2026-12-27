@@ -1,0 +1,93 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Twiggy Genie</title>
+<style>
+:root{--bg:#fff8f1;--card:#fff;--ink:#231a14;--mut:#7a6a5f;--br:#eadccf;--acc:#e8590c;--ok:#2b8a3e;--bad:#c92a2a}
+@media(prefers-color-scheme:dark){:root{--bg:#171210;--card:#221b17;--ink:#f3e9e1;--mut:#a39284;--br:#3a2e27}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--ink);height:100vh;display:flex;flex-direction:column}
+header{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-bottom:1px solid var(--br)}
+h1{font-size:18px;margin:0;color:var(--acc)}small,.mut{color:var(--mut)}
+main{flex:1;display:grid;grid-template-columns:1fr 320px;min-height:0}@media(max-width:800px){main{grid-template-columns:1fr}aside{display:none}}
+#chat{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--br)}
+#log{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+.m{max-width:85%;padding:9px 12px;border-radius:12px;white-space:pre-wrap;word-wrap:break-word}
+.u{align-self:flex-end;background:var(--acc);color:#fff}.a{align-self:flex-start;background:var(--card);border:1px solid var(--br)}
+details.t{align-self:flex-start;font-size:12.5px;color:var(--mut);max-width:85%}details.t pre{white-space:pre-wrap;margin:4px 0;font-size:11.5px}
+details.t.bad summary{color:var(--bad)}
+form{display:flex;gap:8px;padding:12px;border-top:1px solid var(--br)}
+input,select,button{font:inherit;padding:9px 11px;border-radius:9px;border:1px solid var(--br);background:var(--card);color:var(--ink)}
+form input{flex:1;min-width:0}button{cursor:pointer}button.p{background:var(--acc);color:#fff;border-color:var(--acc)}button:disabled{opacity:.5}
+.row{display:flex;gap:8px;margin-top:6px}
+aside{padding:14px;overflow:auto}aside h3{margin:0 0 8px;font-size:14px}
+.card{background:var(--card);border:1px solid var(--br);border-radius:12px;padding:12px;margin-bottom:14px}
+.line{display:flex;justify-content:space-between;gap:8px;padding:2px 0}.tot{font-weight:600;border-top:1px dashed var(--br);margin-top:6px;padding-top:6px}
+.warn{color:var(--bad);font-size:13px}.steps{display:flex;gap:4px;margin-top:8px}.steps i{flex:1;height:5px;border-radius:3px;background:var(--br)}.steps i.on{background:var(--ok)}
+#auth{max-width:380px;margin:8vh auto;padding:20px}#auth input,#auth select{width:100%;margin:5px 0}
+.hide{display:none!important}
+</style></head><body>
+<div id="auth" class="card"><h1>Twiggy Genie</h1><p class="mut">Order food by chatting. Your diet and allergens are enforced by the server.</p>
+<input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password (8+ chars)">
+<div id="prof"><select id="diet"><option value="veg">Vegetarian</option><option value="nonveg">Non-veg</option><option value="eggetarian">Eggetarian</option><option value="jain">Jain</option></select>
+<input id="al" placeholder="Allergens, comma separated (e.g. peanuts, dairy)"><select id="city"><option>Bengaluru</option><option>Mumbai</option><option>Delhi</option><option>Hyderabad</option><option>Chennai</option><option>Pune</option></select>
+<input id="bud" type="number" value="500" placeholder="Default budget (₹)"></div>
+<div class="row"><button class="p" id="su">Sign up</button><button id="li">Log in</button></div><p id="aerr" class="warn"></p></div>
+<div id="app" class="hide"><header><h1>Twiggy Genie</h1><span><small id="who"></small> <button id="rs">New chat</button> <button id="lo">Log out</button></span></header>
+<main><section id="chat"><div id="log"></div><form id="f"><button type="button" id="mic" title="Speak your order">🎤</button><select id="lang" title="Voice language"><option value="en-IN">EN</option><option value="hi-IN">हिं</option></select><input id="in" autocomplete="off" placeholder="e.g. something spicy under ₹300, 30 mins, no peanuts"><button type="button" id="spk" title="Read replies aloud">🔇</button><button class="p" id="send">Send</button></form></section>
+<aside><div class="card"><h3>Your cart</h3><div id="cart" class="mut">Empty</div></div><div class="card"><h3>Order tracking</h3><div id="trk" class="mut">No active order</div></div></aside></main></div>
+<script>
+const $=s=>document.querySelector(s);let T=localStorage.getItem("tw_token");
+const H=()=>({"content-type":"application/json",Authorization:"Bearer "+T});
+async function api(p,o={}){const r=await fetch(p,{...o,headers:{...H(),...o.headers}});return r.json()}
+async function auth(kind){const b={email:$("#em").value,password:$("#pw").value};
+ if(kind==="signup")Object.assign(b,{diet:$("#diet").value,allergens:$("#al").value.split(",").map(x=>x.trim()).filter(Boolean),city:$("#city").value,budget:+$("#bud").value||500});
+ const r=await fetch("/api/auth/"+kind,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(b)}).then(r=>r.json());
+ if(r.error)return $("#aerr").textContent=r.error.message;T=r.token;localStorage.setItem("tw_token",T);boot()}
+$("#su").onclick=()=>auth("signup");$("#li").onclick=()=>auth("login");
+$("#lo").onclick=()=>{localStorage.removeItem("tw_token");location.reload()};
+$("#rs").onclick=async()=>{await api("/api/chat/reset",{method:"POST"});$("#log").innerHTML="";greet()};
+async function boot(){if(!T)return;const me=await api("/api/me");if(me.error){localStorage.removeItem("tw_token");T=null;return}
+ $("#auth").classList.add("hide");$("#app").classList.remove("hide");
+ $("#who").textContent=`${me.diet}${me.allergens.length?" · no "+me.allergens.join("/"):""} · ${me.city} · ₹${me.budget}`;greet();cart()}
+function greet(){add("a","Hi! Tell me what you feel like eating. I'll keep to your diet and allergens, and I'll always show the cart and wait for your yes before ordering.")}
+function add(c,t){const d=document.createElement("div");d.className="m "+c;d.textContent=t;$("#log").append(d);$("#log").scrollTop=1e9;return d}
+function trace(name,args,res){const d=document.createElement("details");d.className="t"+(res&&res.ok===false?" bad":"");
+ d.innerHTML="<summary></summary><pre></pre>";d.querySelector("summary").textContent=`🔧 ${name}(${Object.entries(args||{}).map(([k,v])=>k+"="+JSON.stringify(v)).join(", ")})${res?(res.ok===false?" ✗ "+res.error.code:" ✓"):" …"}`;
+ d.querySelector("pre").textContent=res?JSON.stringify(res,null,1):"";$("#log").append(d);$("#log").scrollTop=1e9;return d}
+function renderCart(c){const el=$("#cart");if(!c||c.empty){el.textContent="Empty";return}
+ el.innerHTML="";const t=document.createElement("div");t.innerHTML="<b></b>";t.firstChild.textContent=c.restaurant.name;el.append(t);
+ for(const i of c.items){const l=document.createElement("div");l.className="line";l.innerHTML="<span></span><span></span>";l.children[0].textContent=i.qty+" × "+i.name;l.children[1].textContent="₹"+i.line_total;el.append(l)}
+ const row=(a,b,cl="line")=>{const l=document.createElement("div");l.className=cl;l.innerHTML="<span></span><span></span>";l.children[0].textContent=a;l.children[1].textContent=b;el.append(l)};
+ row("Delivery","₹"+c.delivery_fee);row("Tax","₹"+c.tax);row("Total","₹"+c.total,"line tot");row("ETA",c.eta_min+" min");
+ for(const w of c.warnings||[]){const p=document.createElement("div");p.className="warn";p.textContent="⚠ "+w;el.append(p)}
+ if(c.over_budget){const p=document.createElement("div");p.className="warn";p.textContent="Above your default budget";el.append(p)}}
+async function cart(){renderCart(await api("/api/cart"))}
+const STEPS=["PLACED","ACCEPTED","PREPARING","OUT_FOR_DELIVERY","DELIVERED"];
+async function track(id){const r=await fetch(`/api/orders/${id}/stream`,{headers:H()});const rd=r.body.getReader(),dec=new TextDecoder();let buf="";
+ while(true){const{value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let k;while((k=buf.indexOf("\n\n"))>=0){const ev=JSON.parse(buf.slice(6,k));buf=buf.slice(k+2);
+  const i=STEPS.indexOf(ev.status);$("#trk").innerHTML="";const p=document.createElement("div");p.textContent=ev.status.replaceAll("_"," ")+(ev.eta_minutes_remaining?` · ~${ev.eta_minutes_remaining} min left`:"");
+  const s=document.createElement("div");s.className="steps";STEPS.forEach((_,j)=>{const b=document.createElement("i");if(j<=i)b.className="on";s.append(b)});$("#trk").append(p,s)}}}
+let busy=false;
+async function send(message,confirm){if(busy)return;busy=true;$("#send").disabled=true;if(!confirm)add("u",message);else add("u","Yes, place the order.");
+ let bubble=null,said="";const open={};
+ const r=await fetch("/api/chat",{method:"POST",headers:H(),body:JSON.stringify({message,confirm})});const rd=r.body.getReader(),dec=new TextDecoder();let buf="";
+ while(true){const{value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let k;
+  while((k=buf.indexOf("\n\n"))>=0){const e=JSON.parse(buf.slice(6,k));buf=buf.slice(k+2);
+   if(e.type==="text"){bubble=bubble||add("a","");bubble.textContent+=e.delta;said+=e.delta;$("#log").scrollTop=1e9}
+   else if(e.type==="tool_call"){bubble=null;open[e.id]=trace(e.name,e.args);open[e.id]._a=e.args}
+   else if(e.type==="tool_result"){const _a=open[e.id]?._a;open[e.id]?.remove();trace(e.name,_a||{},e.result);
+     if(["add_to_cart","view_cart"].includes(e.name)&&e.result.ok)renderCart(e.result);else if(e.name==="place_order"&&e.result.ok){cart();track(e.result.order_id)}}
+   else if(e.type==="pending_confirmation"){window._pend=true}
+   else if(e.type==="error")add("a","⚠ "+e.message)
+   else if(e.type==="done"){say(said)}
+   if(e.type==="done"&&window._pend){window._pend=false;const d=document.createElement("div");d.className="row";d.innerHTML='<button class="p">Confirm order</button><button>Change something</button>';
+     d.children[0].onclick=()=>{d.remove();send("",true)};d.children[1].onclick=()=>{d.remove();$("#in").focus()};$("#log").append(d);$("#log").scrollTop=1e9}}}
+ busy=false;$("#send").disabled=false;cart()}
+$("#f").onsubmit=e=>{e.preventDefault();const v=$("#in").value.trim();if(!v)return;$("#in").value="";send(v)};
+// ---- voice in/out (Web Speech API; works in Chrome/Edge/Safari)
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let speakOn=false;
+if(!SR)$("#mic").classList.add("hide");
+$("#mic").onclick=()=>{const r=new SR();r.lang=$("#lang").value;r.interimResults=false;$("#mic").textContent="🎙️";
+ r.onresult=e=>{$("#in").value=e.results[0][0].transcript;$("#f").requestSubmit()};r.onend=r.onerror=()=>$("#mic").textContent="🎤";r.start()};
+$("#spk").onclick=()=>{speakOn=!speakOn;$("#spk").textContent=speakOn?"🔊":"🔇";if(!speakOn)speechSynthesis.cancel()};
+function say(t){if(!speakOn||!t||!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(t.replace(/[₹*#]/g,m=>m==="₹"?" rupees ":""));u.lang=$("#lang").value;speechSynthesis.cancel();speechSynthesis.speak(u)}
+boot();
+</script></body></html>
